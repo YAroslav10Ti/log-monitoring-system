@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Log Monitoring</title>
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      max-width: 1000px;
+      margin: 40px auto;
+      padding: 0 20px;
+    }
+
+    h1, h2 {
+      margin-bottom: 16px;
+    }
+
+    .section {
+      margin-bottom: 32px;
+      padding: 20px;
+      border: 1px solid #ddd;
+      border-radius: 10px;
+    }
+
+    form, .filters {
+      display: grid;
+      gap: 12px;
+    }
+
+    input, select, textarea, button {
+      padding: 10px;
+      font-size: 16px;
+    }
+
+    button {
+      cursor: pointer;
+    }
+
+    .log-item {
+      border: 1px solid #ccc;
+      border-radius: 8px;
+      padding: 12px;
+      margin-bottom: 10px;
+    }
+
+    .log-meta {
+      font-size: 14px;
+      color: #555;
+      margin-bottom: 6px;
+    }
+
+    .controls {
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      margin-top: 16px;
+    }
+
+    .status {
+      margin-top: 10px;
+      color: #444;
+    }
+  </style>
+</head>
+<body>
+  <h1>Log Monitoring System</h1>
+
+  <div class="section">
+    <h2>Добавить лог</h2>
+
+    <form id="log-form">
+      <input type="datetime-local" id="timestamp" required />
+
+      <select id="level" required>
+        <option value="INFO">INFO</option>
+        <option value="WARN">WARN</option>
+        <option value="ERROR">ERROR</option>
+        <option value="DEBUG">DEBUG</option>
+      </select>
+
+      <input type="text" id="source" placeholder="Источник, например nginx" required />
+
+      <textarea id="message" placeholder="Сообщение лога" rows="4" required></textarea>
+
+      <button type="submit">Отправить лог</button>
+    </form>
+
+    <div class="status" id="form-status"></div>
+  </div>
+
+  <div class="section">
+    <h2>Логи</h2>
+
+    <div class="filters">
+      <select id="filter-level">
+        <option value="">Все уровни</option>
+        <option value="INFO">INFO</option>
+        <option value="WARN">WARN</option>
+        <option value="ERROR">ERROR</option>
+        <option value="DEBUG">DEBUG</option>
+      </select>
+
+      <input type="text" id="search-input" placeholder="Поиск по сообщению" />
+
+      <button id="apply-filters-btn" type="button">Применить фильтры</button>
+    </div>
+
+    <div class="controls">
+      <button id="prev-btn" type="button">← Назад</button>
+      <button id="next-btn" type="button">Вперёд →</button>
+      <span id="page-info"></span>
+    </div>
+
+    <div id="logs-container" style="margin-top: 20px;"></div>
+  </div>
+
+  <script>
+    const form = document.getElementById("log-form");
+    const formStatus = document.getElementById("form-status");
+
+    const filterLevel = document.getElementById("filter-level");
+    const searchInput = document.getElementById("search-input");
+    const applyFiltersBtn = document.getElementById("apply-filters-btn");
+
+    const prevBtn = document.getElementById("prev-btn");
+    const nextBtn = document.getElementById("next-btn");
+    const pageInfo = document.getElementById("page-info");
+    const logsContainer = document.getElementById("logs-container");
+
+    let limit = 5;
+    let offset = 0;
+
+    async function loadLogs() {
+      const level = filterLevel.value;
+      const search = searchInput.value.trim();
+
+      const params = new URLSearchParams();
+      params.append("limit", limit);
+      params.append("offset", offset);
+
+      if (level) {
+        params.append("level", level);
+      }
+
+      if (search) {
+        params.append("search", search);
+      }
+
+      const response = await fetch(`/logs?${params.toString()}`);
+      const logs = await response.json();
+
+      logsContainer.innerHTML = "";
+
+      if (logs.length === 0) {
+        logsContainer.innerHTML = "<p>Логи не найдены.</p>";
+      }
+
+      for (const log of logs) {
+        const div = document.createElement("div");
+        div.className = "log-item";
+
+        div.innerHTML = `
+          <div class="log-meta">
+            <strong>${log.level}</strong> | ${log.source} | ${log.timestamp}
+          </div>
+          <div>${log.message}</div>
+        `;
+
+        logsContainer.appendChild(div);
+      }
+
+      const currentPage = Math.floor(offset / limit) + 1;
+      pageInfo.textContent = `Страница ${currentPage}`;
+
+      prevBtn.disabled = offset === 0;
+      nextBtn.disabled = logs.length < limit;
+    }
+
+    form.addEventListener("submit", async function (event) {
+      event.preventDefault();
+
+      const data = {
+        timestamp: document.getElementById("timestamp").value,
+        level: document.getElementById("level").value,
+        source: document.getElementById("source").value,
+        message: document.getElementById("message").value
+      };
+
+      const response = await fetch("/logs", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify(data)
+      });
+
+      if (response.ok) {
+        form.reset();
+        formStatus.textContent = "Лог успешно добавлен.";
+        offset = 0;
+        await loadLogs();
+      } else {
+        formStatus.textContent = "Ошибка при добавлении лога.";
+      }
+    });
+
+    applyFiltersBtn.addEventListener("click", async function () {
+      offset = 0;
+      await loadLogs();
+    });
+
+    prevBtn.addEventListener("click", async function () {
+      if (offset >= limit) {
+        offset -= limit;
+        await loadLogs();
+      }
+    });
+
+    nextBtn.addEventListener("click", async function () {
+      offset += limit;
+      await loadLogs();
+    });
+
+    loadLogs();
+  </script>
+</body>
+</html>
